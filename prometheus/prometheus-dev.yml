@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: seaweedfs
+    static_configs:
+      - targets: ['seaweedfs:9324']
+
+  - job_name: nestjs-backend
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ['host.docker.internal:5000']
+
+  - job_name: nextjs-frontend
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ['host.docker.internal:3000']

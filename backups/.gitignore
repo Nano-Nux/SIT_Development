@@ -1,0 +1,4 @@
+/database/
+/files_data/
+/.backup-*.partial/
+/.backup.lock

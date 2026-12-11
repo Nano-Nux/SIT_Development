@@ -1,20 +1,24 @@
 # SIT University Website & Management Platform
 ## Comprehensive Technical Documentation & Client Handover Guide
 
+**Handover review** · 1 December 2026 · Source `d9227f0` on `main` · Updated 3 December 2026.
+
+The source is ready for handover. Production sign-off depends on the receiving team verifying service access, restoring the database and media, rotating credentials, and securing applicant attachments. See [the handover checklist](#15-client-handover-checklist).
+
 ---
 
 ## 1. Executive Summary & Project Overview
 
 ### 1.1 Project Description
-The **SIT University Website & Management Platform** is a full-stack digital solution engineered for the **Sengsavanh Institute of Technology (SIT)**. The platform combines a public-facing university portal with an administrative Content Management System (CMS), student admissions workflow, inquiry tracking, dynamic bilingual localized content (English and Lao), high-performance media storage, and system telemetry.
+The **SIT University Website & Management Platform** is a full-stack digital solution engineered for the **Sengsavanh Institute of Technology (SIT)**. The platform combines a public-facing university portal with an administrative Content Management System (CMS), student admissions workflow, inquiry tracking, localized content in English, Lao, and Chinese, media storage, and system telemetry.
 
 ### 1.2 Key Objectives Delivered
-- **Public University Portal**: Comprehensive presentation of SIT academic programs, departments, faculty profiles, campus facilities, student life, news, events, and institutional history.
-- **Bilingual Experience**: Native support for **English (`en`)** and **Lao (`la`)** across all public pages, dynamic database models, and static UI dictionaries.
-- **Administrative CMS**: Secure, role-based admin dashboard enabling authorized staff to update content, manage admissions, track inquiries, and upload media without code modifications.
-- **Online Admissions & Inquiries**: End-to-end processing for student enrollment applications and info requests, complete with automated email notifications via Resend.
-- **High-Performance Distributed Media Storage**: SeaweedFS cluster providing S3-compatible object storage with instant fallback to local disk storage.
-- **Observability**: Built-in Prometheus metrics export on both frontend and backend for system performance monitoring.
+- **Public university portal** covers academic programs, departments, faculty profiles, campus facilities, student life, news, events, and institutional history.
+- **Public languages** include English, Lao, and Chinese. The CMS interface is in English, and localized content editors support all three languages.
+- **Administrative CMS** uses JWT authentication for staff to edit content, manage admissions, track inquiries, and browse media.
+- **Online admissions and inquiries** include public forms, staff review, and automated Resend notifications.
+- **Media storage** uses SeaweedFS S3, with fallback to the SeaweedFS filer and then local disk.
+- **Monitoring** uses Prometheus metrics from the frontend and backend.
 
 ---
 
@@ -30,7 +34,7 @@ flowchart TB
     subgraph Frontend["Frontend Layer (Next.js 16 / React 19)"]
         PublicApp["Public Portal (/about, /academics, /admissions, etc.)"]
         AdminApp["Admin Dashboard (/admin/*)"]
-        I18nEngine["i18n Localization Engine (EN / LA)"]
+        I18nEngine["Localization (EN / LA / ZH)"]
         ApiClient["Typed API Client (lib/api)"]
     end
 
@@ -38,7 +42,7 @@ flowchart TB
         AuthGuard["JWT Authentication & Guards"]
         ApiModules["Feature Modules (Admissions, Programs, News, Events, etc.)"]
         EmailService["Resend Email Integration"]
-        UploadService["S3 / Local Storage Adapter"]
+        UploadService["S3 / Filer / Local Storage"]
         PrismaORM["Prisma ORM Client 6.x"]
     end
 
@@ -54,7 +58,8 @@ flowchart TB
     PublicApp --> I18nEngine
     PublicApp --> ApiClient
     AdminApp --> ApiClient
-    ApiClient -->|REST API / Port 5000| AuthGuard
+    ApiClient -->|Public API / Port 5000| ApiModules
+    ApiClient -->|Protected API / Bearer token| AuthGuard
     AuthGuard --> ApiModules
     ApiModules --> PrismaORM
     ApiModules --> EmailService
@@ -84,9 +89,9 @@ flowchart TB
 | Component | Technology | Version | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Framework** | NestJS | `11.0.1` | Enterprise modular backend framework |
-| **Language** | TypeScript / Node.js | `Node 20+` / `TS 5.7` | Type-safe backend application logic |
-| **ORM** | Prisma ORM | `6.19.3` | Schema definition, migrations, and database querying |
-| **Database** | PostgreSQL | `14+` / Cloud (Aiven) | Relational database storage |
+| **Language** | TypeScript / Node.js | Node.js / TypeScript | Type-safe backend application logic |
+| **ORM** | Prisma ORM | `6.19.3` | Schema definition, schema synchronization, and queries |
+| **Database** | PostgreSQL | Deployment-specific | Relational database storage |
 | **Auth & Security** | Passport + JWT + BcryptJS | `^0.7` / `^11.0` | Bearer token authentication & hashed passwords |
 | **Validation** | class-validator + class-transformer | `^0.15` / `^0.5` | Input DTO schema validation and transformation |
 | **Email Service** | Resend SDK | `^6.21.0` | Transactional email delivery for admissions & inquiries |
@@ -107,18 +112,29 @@ flowchart TB
 
 ```text
 SIT_Development/
-├── document.md                       # Comprehensive Project Documentation & Handover Guide
+├── docs_and_guidelines/              # Technical documentation and restore guide
+│   ├── document.md
+│   ├── document.docx
+│   └── guidelines.md
 ├── AGENT.md                          # Technical specification & architecture rules
-├── seaweedfs-compose.yml             # Local Docker Compose for SeaweedFS + Prometheus
+├── postgres-compose.yml             # Local PostgreSQL container and volume
+├── compose.dev.yml                   # Local SeaweedFS and Prometheus services
+├── seaweedfs-compose.yml             # Legacy split SeaweedFS Compose stack
 ├── seaweedfs-staging.yml             # Staging lightweight SeaweedFS configuration
-├── deploy-staging.sh                 # Zero-downtime Alpine VPS staging deployment script
-├── stop-staging.sh                   # Staging service stop script
-├── start-dev.ps1                     # Windows PowerShell one-click development stack launcher
-├── start-dev.sh                      # Linux/macOS one-click development stack launcher
-├── stop-dev.ps1                      # Windows PowerShell development stack termination script
-├── stop-dev.sh                       # Linux/macOS development stack termination script
+├── dev-scripts/                      # Local development launchers
+│   ├── start-dev.sh                  # Start the stack in Bash
+│   ├── stop-dev.sh                   # Stop the stack in Bash
+│   ├── start-dev.ps1                 # Start the stack in Windows PowerShell
+│   └── stop-dev.ps1                  # Stop the stack in Windows PowerShell
+├── staging-scripts/                  # Alpine VPS deployment and shutdown
+│   ├── deploy-staging.sh
+│   └── stop-staging.sh
+├── backups/                         # Local restore script and private archive directories
+│   ├── restore-local.sh
+│   └── rewrite-local-media.sql
 ├── prometheus/
-│   └── prometheus.yml                # Prometheus metrics scrape configuration
+│   ├── prometheus-dev.yml            # Metrics for the combined development stack
+│   └── prometheus.yml                # Metrics for the legacy split stack
 ├── university_backend/               # NestJS Backend Application
 │   ├── .env.example                  # Environment template for backend
 │   ├── package.json                  # Backend dependencies and scripts
@@ -126,7 +142,8 @@ SIT_Development/
 │   ├── tsconfig.json                 # TypeScript compiler configuration
 │   ├── prisma/
 │   │   ├── schema.prisma             # Primary Prisma schema & entity definitions
-│   │   └── seed.ts                   # Comprehensive initial database seeding script
+│   │   ├── seed.ts                   # Replaces sample content on a disposable database
+│   │   └── updates/                 # Targeted schema and data update SQL
 │   ├── uploads/                      # Local fallback directory for media uploads
 │   └── src/
 │       ├── main.ts                   # Entry point (CORS, Pipes, Static assets, Port)
@@ -156,7 +173,6 @@ SIT_Development/
 │       ├── metrics/                  # Prometheus metrics controller & collectors
 │       └── prisma/                   # Prisma client wrapper service
 └── university_frontend/              # Next.js 16 Application (Public Portal & Admin)
-    ├── .env.example                  # Environment template for frontend
     ├── package.json                  # Frontend dependencies and scripts
     ├── next.config.ts                # Next.js config (standalone build, remote image domains)
     ├── postcss.config.mjs            # PostCSS configuration for Tailwind v4
@@ -164,7 +180,7 @@ SIT_Development/
     ├── public/                       # Static public assets, favicons, logos, sample images
     ├── context/
     │   ├── AuthContext.tsx           # Admin authentication state & token management
-    │   └── LanguageContext.tsx       # Global language toggle context ('en' | 'la')
+    │   └── LanguageContext.tsx       # Public language preference (EN / LA / ZH)
     ├── lib/
     │   ├── api/                      # Strongly-typed API client modules
     │   │   ├── client.ts             # Base fetcher with JWT headers & error handling
@@ -179,7 +195,9 @@ SIT_Development/
     │       ├── index.ts              # Dictionary resolver
     │       └── dictionaries/
     │           ├── en.ts             # English language dictionary
-    │           └── la.ts             # Lao language dictionary
+    │           ├── la.ts             # Lao language dictionary
+    │           ├── zh.ts             # Chinese language dictionary
+    │           └── zh-ui.ts          # Additional Chinese UI text
     ├── components/
     │   ├── layout/                   # Header, Navbar, Footer, MobileNav, LanguageSwitcher
     │   ├── home/                     # Hero, Stats, Programs, Spotlights, Partners, News widgets
@@ -204,7 +222,7 @@ SIT_Development/
         ├── events/                   # Event listing and registration viewer (`[slug]`)
         ├── contact/                  # Interactive contact details & feedback form
         ├── api/metrics/              # Frontend Prometheus metrics endpoint
-        └── admin/                    # Secured Admin Dashboard
+        └── admin/                    # Admin dashboard and login routes
             ├── layout.tsx            # Admin sidebar navigation, header, auth guard
             ├── page.tsx              # Admin home / redirect to dashboard
             ├── login/                # Admin authentication login portal
@@ -235,44 +253,48 @@ SIT_Development/
 
 ### 5.1 Backend Environment Configuration (`university_backend/.env`)
 
+Use [the backend template](../university_backend/.env.example) for variable names. Supply environment-specific credentials through the university's secret manager. Generate unique values for `JWT_SECRET` and `ADMIN_PASSWORD`; the application has built-in defaults, and the local settings at review time matched those defaults. Verify the deployed values separately.
+
+
 | Variable | Required | Default / Example | Purpose |
 | :--- | :---: | :--- | :--- |
 | `DATABASE_URL` | **Yes** | `postgres://user:pass@host:5432/db?sslmode=require` | PostgreSQL database connection string |
 | `PORT` | No | `5000` | HTTP port where NestJS listens |
-| `JWT_SECRET` | **Yes** | `super_secret_jwt_key_sit_2026` | Secret key used to sign and verify JWT tokens |
+| `JWT_SECRET` | **Yes** | Unique secret from the secret manager | Secret key used to sign and verify JWT tokens |
 | `BACKEND_PUBLIC_URL`| No | `http://localhost:5000` | Public backend URL for asset prefixes |
-| `ADMIN_EMAIL` | **Yes** | `admin@sit.edu.la` | Primary super admin seed email |
-| `ADMIN_PASSWORD` | **Yes** | `AdminSecurePass2026!` | Primary super admin seed password |
+| `ADMIN_EMAIL` | **Yes** | `admin@sit.edu.la` | Primary admin email used on backend startup |
+| `ADMIN_PASSWORD` | **Yes** | Unique password from the secret manager | Password enforced for the configured primary account on backend startup |
 | `ADMIN_NAME` | No | `SIT Super Admin` | Full name of primary administrator |
 | `S3_ENDPOINT` | No | `http://localhost:8333` | S3 API endpoint (SeaweedFS or AWS) |
 | `S3_REGION` | No | `us-east-1` | S3 region identifier |
 | `S3_BUCKET` | No | `university-media` | Bucket name for uploaded assets |
 | `S3_FORCE_PATH_STYLE`| No| `true` | Required for SeaweedFS / MinIO path-style URLs |
-| `S3_ACCESS_KEY_ID` | No | `any` | S3 access key ID |
-| `S3_SECRET_ACCESS_KEY`| No| `any` | S3 secret access key |
+| `S3_ACCESS_KEY_ID` | No | Deployment-specific | S3 access key ID when required by the storage service |
+| `S3_SECRET_ACCESS_KEY`| No| Deployment-specific | S3 secret access key when required by the storage service |
 | `S3_PUBLIC_URL` | No | `http://localhost:5000/uploads` | Public backend URL that serves uploaded files from SeaweedFS or local disk |
-| `RESEND_API_KEY` | No | `re_123456789...` | API key from Resend for transactional emails |
+| `FILER_ENDPOINT` | No | `http://localhost:8888` | Internal SeaweedFS HTTP filer endpoint |
+| `RESEND_API_KEY` | No | Deployment-specific | API key from Resend for transactional emails |
 | `RESEND_FROM_EMAIL` | No | `SIT Admissions <onboarding@resend.dev>` | Verified sender address for outgoing emails |
-| `ADMIN_NOTIFICATION_EMAIL`| No | `admissions@sit.edu.la` | Target mailbox receiving new application alerts |
+| `ADMIN_NOTIFICATION_EMAIL`| No | Deployment-specific | Set the monitored admissions mailbox for new application and inquiry alerts |
 
 ### 5.2 Frontend Environment Configuration (`university_frontend/.env.local` or `.env.production`)
 
 | Variable | Required | Default / Example | Purpose |
 | :--- | :---: | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | **Yes** | `http://localhost:5000/api` | Base URL used by the frontend to communicate with backend |
+| `NEXT_PUBLIC_API_URL` | **Yes** | `http://localhost:5000/api` | Browser-reachable API base URL, including `/api`. Set before running the frontend build. |
 
 ---
 
 ## 6. Database Schema & Data Models
 
-The application utilizes PostgreSQL managed via Prisma ORM. All bilingual fields follow the naming convention of `fieldName` (English) and `fieldNameLa` (Lao).
+PostgreSQL is managed through Prisma. Localized fields follow the naming convention `fieldName` for English, `fieldNameLa` for Lao, and `fieldNameZh` for Chinese. The schema is in [schema.prisma](../university_backend/prisma/schema.prisma) and targeted updates are described in [the SQL update notes](../university_backend/prisma/updates/README.md).
 
 ### 6.1 Entity Overview Table
 
 | Model | Description | Key Relationships |
 | :--- | :--- | :--- |
 | **`Admin`** | Administrative users with hashed credentials and roles (`SUPER_ADMIN`, `ADMIN`, `EDITOR`) | Standalone |
-| **`Hero`** | Page-specific hero banners (Title, Subtitle, CTA buttons, Background images/video) | Keyed by `page` enum |
+| **`Hero`** | Page-specific hero banners (Title, Subtitle, CTA buttons, Background images/video) | Keyed by the unique `page` string |
 | **`CoreValue`** | Institutional values, icons, and descriptions | Standalone |
 | **`Major`** | Academic majors with slugs and descriptions | Standalone |
 | **`Department`** | Academic departments with statistics, career outcomes, and labs | Has many `Program`, `Faculty` |
@@ -303,35 +325,38 @@ The application utilizes PostgreSQL managed via Prisma ORM. All bilingual fields
 
 ## 7. REST API Endpoints Reference
 
-All API routes are served under the `/api` prefix. Protected routes require the `Authorization: Bearer <token>` header.
+The NestJS API uses the `/api` prefix. Individual uploaded files are served at `/uploads/:filename`. Protected routes require the `Authorization: Bearer <token>` header. The current `AdminGuard` checks for a valid admin account and the routes below share that guard.
 
 ### 7.1 Authentication & Admins (`/api/auth`, `/api/admins`)
-- `POST /api/auth/login`: Authenticate admin with email and password; returns JWT token and admin profile.
-- `GET /api/auth/profile`: Get current logged-in admin identity (Protected).
+- `POST /api/auth/login` authenticates an admin with email and password and returns a JWT and profile.
+- `POST /api/auth/logout` acknowledges logout. The frontend clears the stored token.
+- `GET /api/auth/me`: Get current logged-in admin identity (Protected).
 - `GET /api/admins`: List all registered administrators (Protected).
-- `POST /api/admins`: Create new administrator user (Super Admin).
-- `PUT /api/admins/:id`: Update administrator role or details (Protected).
-- `DELETE /api/admins/:id`: Delete administrator account (Super Admin).
+- `GET /api/admins/:id` retrieves an administrator by ID (Protected).
+- `POST /api/admins`: Create an administrator (Protected).
+- `PATCH /api/admins/:id`: Update administrator role or details (Protected).
+- `DELETE /api/admins/:id`: Delete administrator account (Protected).
 
 ### 7.2 Academic Content (`/api/departments`, `/api/programs`, `/api/faculty`, `/api/program-directors`)
-- `GET /api/departments`: Retrieve all active academic departments with associated programs and faculty.
-- `GET /api/departments/:slug`: Retrieve single department by slug.
+- `GET /api/departments` lists departments with their published programs and faculty.
+- `GET /api/departments/:idOrSlug`: Retrieve a department by ID or slug.
 - `POST /api/departments`: Create new department (Protected).
 - `PUT /api/departments/:id`: Update department details and statistics (Protected).
 - `DELETE /api/departments/:id`: Remove department (Protected).
-- `GET /api/programs`: Retrieve all published academic programs.
-- `GET /api/programs/:slug`: Retrieve program details, focus areas, and directors.
+- `GET /api/programs` lists published academic programs by default.
+- `GET /api/programs/:idOrSlug`: Retrieve program details, focus areas, and directors.
 - `POST /api/programs`: Create new program (Protected).
 - `PUT /api/programs/:id`: Update program (Protected).
 - `DELETE /api/programs/:id`: Remove program (Protected).
-- `GET /api/faculty`: List faculty members (supports `?departmentId=` and `?featured=true`).
+- `GET /api/faculty`: List faculty members (supports `?departmentId=` and `?isFeatured=true`).
 - `POST /api/faculty` | `PUT /api/faculty/:id` | `DELETE /api/faculty/:id`: Faculty CRUD (Protected).
 - `GET /api/program-directors`: List program directors.
 - `POST /api/program-directors` | `PUT /api/program-directors/:id` | `DELETE /api/program-directors/:id`: Director CRUD (Protected).
 
 ### 7.3 Admissions & Applications (`/api/admissions`, `/api/applications`, `/api/request-info`)
-- `GET /api/admissions/timelines`: Retrieve application intake cycles and deadlines.
-- `POST /api/admissions/timelines` | `PUT /api/admissions/timelines/:id` | `DELETE /api/admissions/timelines/:id`: Timeline management (Protected).
+- `GET /api/admissions/timeline`: Retrieve application intake cycles and deadlines.
+- `POST /api/admissions/timeline` | `PUT /api/admissions/timeline/:id` | `DELETE /api/admissions/timeline/:id`: Timeline management (Protected).
+- `GET /api/admissions/reminders`: List application reminders. Protected writes use `POST /api/admissions/reminders`, `PUT /api/admissions/reminders/:id`, and `DELETE /api/admissions/reminders/:id`.
 - `GET /api/admissions/requirements`: Retrieve admission requirements by degree level.
 - `POST /api/admissions/requirements` | `PUT /api/admissions/requirements/:id` | `DELETE /api/admissions/requirements/:id`: Requirements management (Protected).
 - `GET /api/admissions/faqs`: Retrieve admission FAQs.
@@ -342,9 +367,12 @@ All API routes are served under the `/api` prefix. Protected routes require the 
 - `GET /api/applications`: List all submitted student applications with filter options (Protected).
 - `GET /api/applications/:id`: View detailed application dossier (Protected).
 - `PATCH /api/applications/:id/status`: Update status (`PENDING`, `REVIEWED`, `ACCEPTED`, `REJECTED`) and internal review notes (Protected).
+- `DELETE /api/applications/:id` deletes an application record (Protected).
 - `POST /api/request-info`: Submit prospective student inquiry (Public). Triggers confirmation email to user and notification to staff.
 - `GET /api/request-info`: List all inquiries (Protected).
+- `GET /api/request-info/:id` retrieves an inquiry (Protected).
 - `PATCH /api/request-info/:id/status`: Update inquiry status (`PENDING`, `CONTACTED`, `RESOLVED`) (Protected).
+- `DELETE /api/request-info/:id` deletes an inquiry record (Protected).
 
 ### 7.4 Public Institutional Information (`/api/about`, `/api/contact`, `/api/news`, `/api/events`, `/api/student-life`)
 - `GET /api/about/founder`: Founder profile, quote, and biography.
@@ -358,10 +386,10 @@ All API routes are served under the `/api` prefix. Protected routes require the 
 - `GET /api/contact`: Get university contact info, multi-location map embeds, phone list, office hours.
 - `PUT /api/contact`: Update contact details and social links (Protected).
 - `GET /api/news`: List news articles (supports pagination and category filter).
-- `GET /api/news/:slug`: Get single news article (increments view counter automatically).
+- `GET /api/news/:idOrSlug`: Get single news article (increments view counter automatically).
 - `POST /api/news` | `PUT /api/news/:id` | `DELETE /api/news/:id`: News CRUD (Protected).
 - `GET /api/events`: List upcoming and past events.
-- `GET /api/events/:slug`: Get event details.
+- `GET /api/events/:idOrSlug`: Get event details.
 - `POST /api/events` | `PUT /api/events/:id` | `DELETE /api/events/:id`: Events CRUD (Protected).
 - `GET /api/student-life`: Extracurricular activities, facilities, and photo galleries.
 - `POST /api/student-life` | `PUT /api/student-life/:id` | `DELETE /api/student-life/:id`: Student life CRUD (Protected).
@@ -373,67 +401,41 @@ All API routes are served under the `/api` prefix. Protected routes require the 
 - `GET /api/hero/:page`: Get banner content for specified page (`HOME`, `ABOUT`, `ACADEMICS`, `ADMISSIONS`, `LIFE_AT_SIT`, `COLLABORATIONS`).
 
 ### 7.5 Uploads, Metrics & Dashboard (`/api/uploads`, `/api/metrics`, `/api/dashboard`)
-- `POST /api/uploads`: Multipart file upload (Images, PDFs). Saves to SeaweedFS S3 storage or local fallback; returns public URL.
-- `GET /api/uploads/media`: List all uploaded media files in the repository (Protected).
+- `POST /api/uploads`: Public multipart upload using the `file` field. The current limit is 50 MB per upload. Returns a public URL.
+- `GET /api/uploads`: List uploaded media records (Protected).
+- `GET /uploads/:filename`: Retrieve an uploaded file by its public URL.
 - `GET /api/metrics`: Prometheus metrics export endpoint for telemetry scrapers.
-- `GET /api/dashboard/stats`: Aggregated summary statistics for admin dashboard (Total applications, inquiries, news count, programs count).
+- `GET /api/dashboard/stats`: Aggregated summary statistics for the admin dashboard (Protected).
 
 ---
 
-## 8. Internationalization & Bilingual Architecture
+## 8. Internationalization
 
-The platform provides comprehensive bilingual support for **English (`en`)** and **Lao (`la`)**.
-
-### 8.1 How i18n Operates
-1. **Frontend UI Localization**:
-   - Stored in `university_frontend/lib/i18n/dictionaries/en.ts` and `la.ts`.
-   - Managed via `LanguageContext` (`university_frontend/context/LanguageContext.tsx`).
-   - Persisted across sessions in browser `localStorage`.
-   - Accessible via standard React hook: `const { language, setLanguage, t } = useLanguage();`.
-2. **Dynamic Database Content Localization**:
-   - Every CMS-managed table in the database provides parallel Lao fields (e.g., `title` vs `titleLa`, `description` vs `descriptionLa`).
-   - The frontend automatically selects the localized field based on the current active language, seamlessly falling back to English if the Lao field is empty:
-     ```typescript
-     const displayTitle = language === 'la' && item.titleLa ? item.titleLa : item.title;
-     ```
-3. **Admin Bilingual Authoring**:
-   - All admin editing forms feature side-by-side or dedicated input tabs for English and Lao content, giving content managers complete control over translation quality.
+- The public language switcher offers English (`EN`), Lao (`LA`), and Chinese (`ZH`). [LanguageContext](../university_frontend/context/LanguageContext.tsx) saves the public preference in the browser and keeps the admin interface in English. Visiting `/admin` preserves the selected public language.
+- UI dictionaries live in [the frontend i18n directory](../university_frontend/lib/i18n/dictionaries). Components use `const { lang, setLang, t } = useLanguage();`.
+- Localized CMS data uses the base English field and optional `La` and `Zh` fields. [getLocalizedContent](../university_frontend/lib/i18n/content.ts) falls back to English when a translation is blank. Staff can enter translations in the applicable content editors.
+- The [Chinese SQL update](../university_backend/prisma/updates/20261114_chinese_translations.sql) fills missing Chinese fields only where the English text matches known seed content. Existing translations and custom content are preserved. Review custom translations and campus contact fields in all three languages before sign-off.
 
 ---
 
-## 9. Storage Architecture (SeaweedFS & Local Fallback)
+## 9. Storage Architecture
 
-The platform is designed with a resilient dual-mode asset storage engine:
+The backend tries SeaweedFS S3 first, then the SeaweedFS HTTP filer, then `university_backend/uploads/` on local disk. It records the URL, original filename, MIME type, and size in PostgreSQL. The backend serves local files and can proxy SeaweedFS objects through `/uploads/:filename`. Verify the configured public URL from a browser outside the server.
 
-```text
-Upload Request
-     │
-     ▼
-[Upload Service]
-     │
-     ├─► Check S3 / SeaweedFS availability
-     │        │
-     │        ├─► [Available] ──► Upload to SeaweedFS S3 Bucket ('university-media')
-     │        │                   └── Return Backend Media URL (/uploads/filename)
-     │        │
-     │        └─► [Unavailable] ─► Save to Local 'university_backend/uploads/'
-     │                            └── Return Local Static Asset URL (/uploads/filename)
-```
-
-- **SeaweedFS In Local/Staging**: Run via `docker compose -f seaweedfs-compose.yml up -d`. Exposes S3 API on port `8333` and Web Filer on port `8888`.
-- **Public Media Route**: `/uploads/:filename` serves local files directly and proxies SeaweedFS S3 or Filer objects through the backend, so clients do not need direct storage access.
-- **Zero-Failure Fallback**: If Docker is not running or S3 is unavailable, the backend gracefully stores files to `university_backend/uploads/` and serves them statically via NestJS static asset middleware. No upload request will ever crash due to missing storage containers.
+- The local launcher starts the combined SeaweedFS service and Prometheus from `compose.dev.yml`. Staging uses the combined SeaweedFS service in `seaweedfs-staging.yml`.
+- Preserve the deployed local uploads directory even when SeaweedFS is primary. An incident or outage can leave media in both places.
+- **Applicant attachments need private storage before live collection.** The application form currently uses the shared public upload endpoint, which accepts any MIME type up to the size limit. Anyone with an attachment URL can retrieve the file. Move applicant documents to private storage with authenticated staff access, enforce file type validation, and review existing attachment access if admissions is already live.
 
 ---
 
 ## 10. Email Notification System (Resend)
 
-The backend integrates the **Resend** transactional email API (`university_backend/src/email/email.service.ts`).
+The backend integrates [Resend](../university_backend/src/email/email.service.ts). Form submissions are saved before the application attempts delivery in the background. Confirm delivery to both the submitter and the staff mailbox during acceptance testing. When the API key is absent, the backend logs a mock send.
 
 ### 10.1 Automated Email Triggers
 1. **Student Application Submitted**:
-   - **Student Email**: Sends an instant, beautifully branded confirmation letter containing applicant name, reference number, intended program, and next steps in the evaluation process.
-   - **Admin Notification**: Sends an urgent alert to `ADMIN_NOTIFICATION_EMAIL` with applicant qualifications, contact details, and a direct link to the Admin Review Portal.
+   - **Student Email**: Sends a confirmation containing applicant name, reference number, intended program, and next steps in the evaluation process.
+   - **Admin Notification**: Sends a notification to `ADMIN_NOTIFICATION_EMAIL` with applicant qualifications, contact details, and a direct link to the Admin Review Portal.
 2. **Information Request Submitted**:
    - **User Email**: Sends a thank-you note with links to download the academic prospectus.
    - **Admin Notification**: Alerts the admissions office about the prospective student inquiry and their selected programs of interest.
@@ -443,136 +445,106 @@ The backend integrates the **Resend** transactional email API (`university_backe
 ## 11. Local Development Quick Start Guide
 
 ### 11.1 Prerequisites
-- **Node.js**: `v20.x` or `v22.x` (LTS recommended)
-- **npm**: `v10.x` or higher
-- **PostgreSQL**: PostgreSQL database instance (local or cloud like Aiven / Supabase)
-- **Docker Desktop** *(Optional for local SeaweedFS & Prometheus)*
 
-### 11.2 Initial Setup Step-by-Step
+Use Node.js and npm versions compatible with both lockfiles. The local stack was tested with Node.js `26.13.1`, npm `11.20.0`, and Docker Compose `5.8.1`. The launcher requires access to a local Docker engine. On Windows, use Docker Desktop in Linux container mode and an Ubuntu WSL terminal for the initial restore.
 
-#### Step 1: Clone and Navigate
+Run command examples from the repository root. Follow [the restore and launcher prerequisites](guidelines.md#before-running-restore-localsh) for the private Docker settings, backup files, and app environment variables.
+
+### 11.2 Restore the local data
+
+Run the following once against an empty local PostgreSQL database. The script starts PostgreSQL if needed, imports SeaweedFS and disk-fallback uploads, and rewrites stored media URLs for the local backend.
+
 ```bash
-cd SIT_Development
+./backups/restore-local.sh
 ```
 
-#### Step 2: Configure Backend Environment
-```bash
-cd university_backend
-cp .env.example .env
-```
-Edit `.env` and set your `DATABASE_URL`, `JWT_SECRET`, and `ADMIN_PASSWORD`.
+For a fresh checkout, configure both app environment files, install the dependencies in each app, and generate Prisma in `university_backend/` before launching. The restore already loads the schema and CMS records. The Prisma seed replaces editable CMS content and is intended for disposable databases. [Local setup steps](guidelines.md#before-running-start-devsh)
 
-#### Step 3: Install Backend Dependencies & Seed Database
-```bash
-npm install
-npx prisma generate
-npx prisma db push
-npm run prisma:seed   # or: npx ts-node prisma/seed.ts
-```
-*(The seed script populates all initial academic programs, faculty, news, history, and the default super admin account).*
+### 11.3 Start and stop development
 
-#### Step 4: Configure Frontend Environment
+Use the Bash command to start the local stack.
+
 ```bash
-cd ../university_frontend
-cp .env.example .env.local
-npm install
+./dev-scripts/start-dev.sh
 ```
 
-### 11.3 Launching All Services
+Windows users can start the same stack from PowerShell.
 
-#### On Windows (PowerShell One-Click Launcher):
 ```powershell
-.\start-dev.ps1
-```
-*(Starts SeaweedFS in Docker if available, launches Backend on port 5000 in a new window, and Frontend on port 3000 in a new window).*
-
-#### On macOS / Linux (Bash Launcher):
-```bash
-chmod +x start-dev.sh stop-dev.sh
-./start-dev.sh
+.\dev-scripts\start-dev.ps1
 ```
 
-#### Stopping Development Services:
-```powershell
-# Windows
-.\stop-dev.ps1
+Both launchers start the same Compose project and the frontend and backend. They print the frontend URL at startup and report readiness after checking both apps. Ctrl+C stops the apps. To stop the apps and Docker services while preserving their volumes, use `./dev-scripts/stop-dev.sh` or `.\dev-scripts\stop-dev.ps1` from the repository root.
 
-# Linux / macOS
-./stop-dev.sh
-```
+### 11.4 Local service addresses
 
-### 11.4 Accessing Local Services
-- **Public Portal**: `http://localhost:3000`
-- **Admin Dashboard**: `http://localhost:3000/admin`
-- **Backend API**: `http://localhost:5000/api`
-- **SeaweedFS S3 Endpoint**: `http://localhost:8333`
-- **SeaweedFS Filer Explorer**: `http://localhost:8888`
-- **Prometheus Dashboard**: `http://localhost:9000`
+- **Public portal** runs at `http://localhost:3000`.
+- **Admin dashboard** runs at `http://localhost:3000/admin`.
+- **Backend API** runs at `http://localhost:5000/api`.
+- **PostgreSQL** runs at `127.0.0.1:55432` with database `sit_local`.
+- **SeaweedFS** uses ports `8333` for S3, `8888` for the filer, and `9333` for the master.
+- **Prometheus** runs at `http://127.0.0.1:9000`.
 
 ---
 
 ## 12. Staging & Production Deployment Guide
 
-### 12.1 Alpine Linux / VPS Deployment (Scripted)
-The repository includes an optimized, production-ready staging script (`deploy-staging.sh`) designed for standalone Linux VPS or Alpine NAT hosts.
+### 12.1 Alpine Staging Script
+
+Configure the staging backend environment before deploying. The script builds both apps, synchronizes the staging schema, applies the Chinese translation SQL, and checks the SeaweedFS master when Docker is available. It supplies the public frontend API and backend media URLs through the build and runtime environment.
+
+On the staging host, set `SIT_STAGING_HOST`, `SIT_FRONTEND_PORT`, and `SIT_BACKEND_PORT` to the assigned values, then run from the repository root.
 
 ```bash
-# Execute deployment script with IP and custom port parameters:
-chmod +x deploy-staging.sh stop-staging.sh
-./deploy-staging.sh <SERVER_IP> <FRONTEND_PORT> <BACKEND_PORT>
-
-# Example:
-./deploy-staging.sh 149.56.240.225 3965 4118
+./staging-scripts/deploy-staging.sh "$SIT_STAGING_HOST" \
+  "$SIT_FRONTEND_PORT" "$SIT_BACKEND_PORT"
 ```
 
-#### What `deploy-staging.sh` Automates:
-1. Validates and installs required system packages (`nodejs`, `npm`, `git`, `curl`, `docker`).
-2. Boots SeaweedFS container cluster.
-3. Generates Prisma client and builds NestJS backend into optimized `dist/`.
-4. Compiles Next.js frontend into ultra-lightweight `.next/standalone` production bundle.
-5. Injects production environment variables.
-6. Launches backend and frontend as persistent background services with process IDs saved to `.staging_pids`.
+The launcher reports success after both apps respond. If startup fails, inspect `backend_staging.log` and `frontend_staging.log`. Verify an existing uploaded file before signing off.
 
-### 12.2 Production Process Management with PM2 (Recommended for Ubuntu/Debian/RHEL)
+Run `./staging-scripts/stop-staging.sh` to stop the tracked apps. SeaweedFS remains available for separate maintenance. [Staging backup procedure](guidelines.md#back-up-staging)
 
-If deploying to a dedicated cloud VM (e.g., AWS EC2, DigitalOcean, Hetzner), PM2 provides automated process restart and clustering:
+### 12.2 Production Build and Process Management
 
-#### 1. Install PM2 Globally
+Before a production schema change, capture and test a backup, review `prisma db push` and the applicable SQL updates on a restored copy, and schedule the restart. Run schema synchronization and approved SQL updates against the live database during the maintenance window. Preserve the deployed media directory and current media URLs.
+
+With PM2 installed and the environment files provisioned, run the following in the indicated directories.
+
+**Backend** · `university_backend/`
+
 ```bash
-npm install -g pm2
-```
-
-#### 2. Start Backend
-```bash
-cd /var/www/SIT_Development/university_backend
-npm install --production=false
+npm ci
 npx prisma generate
-npx prisma db push
 npm run build
-pm2 start dist/main.js --name "sit-backend"
+NODE_ENV=production pm2 start dist/src/main.js --name sit-backend
 ```
 
-#### 3. Start Frontend
+Start the backend from `university_backend/` so it resolves `.env` and `uploads/` relative to that directory. The current build emits `dist/src/main.js`.
+
+**Frontend** · `university_frontend/`
+
+Set `NEXT_PUBLIC_API_URL` to the public HTTPS API URL ending in `/api` before building.
+
 ```bash
-cd /var/www/SIT_Development/university_frontend
-npm install
+npm ci
 npm run build
-pm2 start npm --name "sit-frontend" -- start -- -p 3000
+cp -r public .next/standalone/
+cp -r .next/static .next/standalone/.next/
+HOSTNAME=127.0.0.1 PORT=3000 pm2 start .next/standalone/server.js --name sit-frontend
 ```
 
-#### 4. Configure PM2 Startup
-```bash
-pm2 save
-pm2 startup
-```
+These paths are for the standard checkout layout. If the build creates a nested standalone directory, copy the assets beside the emitted `server.js` as the staging script does. Configure PM2 startup for the deployment account and save the process list after both applications pass health checks.
 
-### 12.3 Recommended Nginx Reverse Proxy Configuration
+### 12.3 Nginx Reverse Proxy Example
+
+Replace the example hostnames with the domains assigned to the deployment. The example shows HTTP upstream routing. Configure TLS termination and HTTP-to-HTTPS redirects before exposing the services publicly. Limit direct access to the app, storage, and monitoring ports at the host firewall.
+
 
 ```nginx
 # Public University Portal (Frontend)
 server {
     listen 80;
-    server_name sit.edu.la www.sit.edu.la;
+    server_name sit.example.edu www.sit.example.edu;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -589,9 +561,9 @@ server {
 # API & Media Uploads (Backend)
 server {
     listen 80;
-    server_name api.sit.edu.la;
+    server_name api.sit.example.edu;
 
-    client_max_body_size 50M;
+    client_max_body_size 55M;
 
     location / {
         proxy_pass http://127.0.0.1:5000;
@@ -611,26 +583,25 @@ server {
 ## 13. Admin Dashboard & Operations Guide
 
 ### 13.1 Accessing the Admin CMS
-1. Navigate to: `https://sit.edu.la/admin/login` (or `http://localhost:3000/admin/login`).
-2. Default Credentials *(from initial seeding)*:
-   - **Email**: `admin@sit.edu.la`
-   - **Password**: *(Configured in `ADMIN_PASSWORD` in `.env`)*
-3. Once logged in, the JWT token is stored securely in browser storage, granting access to all administrative modules in the sidebar.
+
+1. Visit `/admin/login` on the deployed frontend or `http://localhost:3000/admin/login` locally.
+2. Use the account provisioned for you. The primary account is synchronized from `ADMIN_EMAIL` and `ADMIN_PASSWORD` each time the backend starts. Update the deployed secret when rotating that password.
+3. The frontend stores the bearer token in browser local storage. The token expires after seven days. Rotate `JWT_SECRET` when existing sessions need to be invalidated, and coordinate the resulting sign-in for staff.
 
 ### 13.2 Key Administrative Workflows
 
 #### 1. Managing Student Applications
 - Navigate to **Applications** in the sidebar.
 - Filter by status (`PENDING`, `REVIEWED`, `ACCEPTED`, `REJECTED`) or search by applicant name/program.
-- Click **View Dossier** to inspect previous qualifications, GPA, submitted PDF documents, and personal statement.
+- Open the application record to inspect qualifications, GPA, submitted documents, and the personal statement.
 - Update application status and leave internal committee review notes.
 
 #### 2. Publishing News & Campus Events
 - Navigate to **News** or **Events**.
-- Click **Create New Article / Event**.
-- Fill in bilingual titles, summaries, and full rich content.
+- Open the new article or event form.
+- Fill in titles, summaries, and article content for English, Lao, and Chinese as available.
 - Upload feature images directly via the media picker.
-- Click **Publish**. Updates appear immediately on the public website.
+- Save the record with its published setting enabled, then check the public page.
 
 #### 3. Updating Academic Programs & Departments
 - Navigate to **Departments** or **Programs**.
@@ -646,22 +617,23 @@ server {
 
 ## 14. Maintenance, Backups & Disaster Recovery
 
-### 14.1 Database Backups (PostgreSQL)
-To back up the complete relational database to a timestamped SQL dump:
-```bash
-# Create Backup
-pg_dump "postgres://username:password@hostname:port/database" -F c -b -v -f "sit_backup_$(date +%Y%m%d_%H%M%S).dump"
+### 14.1 Database Backups and Restore
 
-# Restore Backup
-pg_restore -d "postgres://username:password@hostname:port/database" -v "sit_backup_YYYYMMDD_HHMMSS.dump"
+Store backup files in encrypted, access-controlled storage. Admissions and inquiry records contain personal data. Configure PostgreSQL connection services and credentials through the deployment secret store. In the following example, `sit-backup` points to the source and `sit-restore-test` to a separate empty database.
+
+```bash
+backup_file="sit_backup_$(date +%Y%m%d_%H%M%S).dump"
+pg_dump --dbname='service=sit-backup' --format=custom --file="$backup_file"
+pg_restore --dbname='service=sit-restore-test' --exit-on-error --no-owner "$backup_file"
 ```
 
-### 14.2 Media Storage Backup (SeaweedFS / Uploads)
-- If using SeaweedFS, back up the volume data directory (`seaweedfs_volume_data` Docker volume).
-- If using local disk storage, create daily archives of the `university_backend/uploads/` directory:
-```bash
-tar -czvf "uploads_backup_$(date +%Y%m%d).tar.gz" university_backend/uploads/
-```
+Verify that staff accounts, CMS records, submissions, and media references are present in the restore. Keep the backup timestamp and the tested restore steps with the handover.
+
+### 14.2 Media Storage Backup
+
+- Capture a consistent backup of the active SeaweedFS storage and its metadata while writes are paused. Staging and the current local development stack each use a combined volume. The legacy split stack uses separate master, volume, and filer volumes.
+- Back up the deployed `university_backend/uploads/` directory for files written through the local fallback. Keep the media backup aligned with the PostgreSQL backup.
+- After restoring, verify representative CMS images, galleries, and admissions PDFs. Check stored URLs if the frontend or backend hostname changed. Handle any existing applicant attachments as restricted data.
 
 ### 14.3 Common Troubleshooting & Solutions
 
@@ -677,16 +649,33 @@ tar -czvf "uploads_backup_$(date +%Y%m%d).tar.gz" university_backend/uploads/
 
 ## 15. Client Handover Checklist
 
-Please verify that the following items are completed during the official project handover:
+### 15.1 Verified Locally on 1 December 2026
 
-- [x] **Source Code Transferred**: Complete repository including frontend, backend, Docker configurations, and scripts.
-- [x] **Database Seeded & Migrated**: Prisma schema synchronized with all models and initial content seeded.
-- [x] **Super Admin Account Provisioned**: Primary credentials supplied for university administrative staff.
-- [x] **Bilingual Content Verified**: All key public pages tested in both English and Lao.
-- [x] **Online Applications Tested**: Test student application submitted, verified in admin panel, and confirmation email delivery confirmed.
-- [x] **Media Uploads Verified**: Test images uploaded and displayed across dynamic components.
-- [x] **Staging & Dev Scripts Tested**: `start-dev` and `deploy-staging` scripts validated for execution.
-- [x] **Documentation Delivered**: `document.md` provided covering architecture, APIs, schema, operations, and deployment.
+- [x] Both production builds completed, and 57 backend unit tests and one backend end-to-end test passed.
+- [x] A fresh PostgreSQL database accepted the Prisma schema, sample seed, and Chinese translation SQL.
+- [x] API smoke checks passed for admin login, protected submission lists, local upload and retrieval, both admissions submissions, and staff status updates. Tests used synthetic data and mock email delivery.
+- [x] The standalone frontend served pages, styles, metrics, and a bundled admissions PDF.
+- [ ] Lint is open. The frontend reported 247 errors. The backend reported 1,992 errors and 32 warnings.
+
+To repeat the backend checks, run `npm test -- --runInBand` and `npm run test:e2e -- --runInBand` from `university_backend/`. Set `DATABASE_URL` explicitly to the disposable database before running the end-to-end suite. Its startup synchronizes the primary admin account.
+
+### 15.2 Local Restore and Launcher Review on 3 December 2026
+
+- [x] The supplied PostgreSQL dump restored all 28 public tables. Of 38 unique upload paths, 31 matched the media archives and seven were missing. [Backup audit](guidelines.md#results-for-the-supplied-backup-set)
+- [x] A local Linux Docker restore served the homepage video from SeaweedFS. Frontend and backend readiness checks passed.
+- [x] All six relocated scripts passed simulated launch or shutdown checks from outside the repository root.
+- [ ] Verify startup and shutdown on a native Windows device.
+
+### 15.3 Receiving Team Sign-off
+
+- [ ] Confirm ownership or delegated access for the GitHub repository, deployment host, DNS and TLS, PostgreSQL, SeaweedFS, Resend, and admissions mailbox.
+- [ ] Record the deployed commit, frontend and API URLs, service commands, secret references, and operational contacts.
+- [ ] Restore the production database and media backups into a separate environment. Verify existing CMS content, media, and submission records.
+- [ ] Provision receiving admin accounts and rotate the deployed JWT secret and any shared or default credentials.
+- [ ] Protect applicant attachments and review access to existing documents before enabling live attachment collection.
+- [ ] Verify deployed public navigation, English/Lao/Chinese switching, representative CMS edits, existing media, and SeaweedFS uploads.
+- [ ] Submit a synthetic application and inquiry in the receiving environment. Check both in the CMS, verify Resend delivery to the submitter and staff mailbox, and check that the messages show the approved institution name and contact details.
+- [ ] Confirm restart, HTTP readiness, and recovery on the deployment host. Record who accepted the handoff and when.
 
 ---
 
